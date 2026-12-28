@@ -12,7 +12,7 @@ on:
         required: false
         default: ""
       force_checkin:
-        description: "是否强制触发(测试验证码): true/false"
+        description: "仅调试用：跳过窗口/节假日等待，但仍会查重；正常请保持 false"
         required: false
         default: "false"
   schedule:
@@ -25,7 +25,8 @@ on:
     - cron: "5 10 * * *"
 
 concurrency:
-  group: gxy-clock-${{ inputs.mode || 'clock' }}
+  # 所有本工作流运行共用一个组并串行，主触发/备用触发/手动触发不会同时提交
+  group: gxy-clock
   cancel-in-progress: false
 
 permissions:
@@ -35,6 +36,7 @@ permissions:
 jobs:
   checkin:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
