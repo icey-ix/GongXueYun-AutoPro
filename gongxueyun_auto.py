@@ -3,6 +3,9 @@ import sys
 import argparse
 import json
 import smtplib
+import random
+import time
+from datetime import datetime, timedelta, timezone
 from email.mime.text import MIMEText
 from email.header import Header
 
@@ -109,6 +112,72 @@ def submit_reports(users):
         print(f"[CLOCK_API_RAW] Report submission result: {json.dumps(report_res, ensure_ascii=False)}")
         return report_res
 
+
+def _parse_hhmm(value):
+    hour, minute = value.strip().split(":")
+    return int(hour), int(minute)
+
+
+def _pick_random_window_target(now, start_hm, end_hm, safety_seconds=180):
+    """在 [start_hm, end_hm] 窗口内随机选一个时刻。
+
+    返回 (窗口开始, 窗口结束, 随机目标时间)；若当前已超出窗口则返回 None。
+    """
+    sh, sm = _parse_hhmm(start_hm)
+    eh, em = _parse_hhmm(end_hm)
+    start = now.replace(hour=sh, minute=sm, second=0, microsecond=0)
+    end = now.replace(hour=eh, minute=em, second=59, microsecond=0)
+    if now > end:
+        return None
+    earliest = max(now, start)
+    # 给登录、滑块验证和提交留出时间，别随机到窗口最后一秒才提交。
+    latest = max(start, end - timedelta(seconds=safety_seconds))
+    remaining = max(0, int((latest - earliest).total_seconds()))
+    target = earliest + timedelta(seconds=random.randint(0, remaining))
+    return start, end, target
+
+
+def wait_for_scheduled_window():
+    """定时触发时，在指定的北京时间窗口内随机等待。
+
+    返回 True 表示可以继续打卡；False 表示已经错过窗口，本次直接跳过。
+    """
+    now = datetime.now(timezone(timedelta(hours=8)))
+    if now.hour < 12:
+        # 上午主触发在 07:50，留 20 分钟给 GitHub Actions 排队
+        if now.hour < 7:
+            print(f"[WINDOW] 当前 {now:%H:%M:%S} 不在上午打卡窗口，跳过", flush=True)
+            return False
+        start_hm = os.environ.get("CHECKIN_MORNING_START", "08:10")
+        end_hm = os.environ.get("CHECKIN_MORNING_END", "08:50")
+    else:
+        # 下午主触发在 17:45，留 15 分钟给 GitHub Actions 排队
+        if now.hour < 17:
+            print(f"[WINDOW] 当前 {now:%H:%M:%S} 不在下午打卡窗口，跳过", flush=True)
+            return False
+        start_hm = os.environ.get("CHECKIN_EVENING_START", "18:00")
+        end_hm = os.environ.get("CHECKIN_EVENING_END", "18:20")
+
+    try:
+        safety_seconds = max(0, int(os.environ.get("CHECKIN_WINDOW_SAFETY_SECONDS", "180")))
+    except ValueError:
+        safety_seconds = 180
+    picked = _pick_random_window_target(now, start_hm, end_hm, safety_seconds)
+    if not picked:
+        print(f"[WINDOW] 当前 {now:%H:%M:%S} 已超过 {start_hm}-{end_hm} 窗口，跳过本次", flush=True)
+        return False
+    window_start, window_end, target = picked
+    delay_sec = max(0, int((target - now).total_seconds()))
+    print(
+        f"[WINDOW] 窗口 {window_start:%H:%M:%S}-{window_end:%H:%M:%S}（北京时间），"
+        f"本次随机到 {target:%H:%M:%S}，等待 {delay_sec} 秒",
+        flush=True,
+    )
+    if delay_sec > 0:
+        time.sleep(delay_sec)
+    return True
+
+
 def main():
     parser = argparse.ArgumentParser(description="GongXueYun Pass Auto Clock & Report")
     parser.add_argument("--mode", type=str, default="auto", help="Execution mode: auto, clock, report")
@@ -131,13 +200,16 @@ def main():
         except Exception as e:
             print(f"[HOLIDAY_CHECK_WARN] 节假日检测异常: {e}，默认继续执行打卡")
 
-    # 2. 拟人化随机延迟 (0~5 分钟随机抖动，避免秒级固定打卡特征)
+    # 2. 定时触发：在用户设定的打卡窗口内随机选时间。
+    #    手动触发：保留原来的 15~150 秒小延迟。
     if os.environ.get("GITHUB_ACTIONS") and not force_checkin and args.mode != "report":
-        import random, time
-        # 随机 10 到 180 秒微延迟
-        delay_sec = random.randint(15, 150)
-        print(f"[JITTER] 开启防风控拟人化时间随机抖动，随机延迟 {delay_sec} 秒后开始打卡...", flush=True)
-        time.sleep(delay_sec)
+        if os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+            if not wait_for_scheduled_window():
+                return
+        else:
+            delay_sec = random.randint(15, 150)
+            print(f"[JITTER] 手动触发，随机延迟 {delay_sec} 秒后开始打卡...", flush=True)
+            time.sleep(delay_sec)
 
     setup_proxy()
 
