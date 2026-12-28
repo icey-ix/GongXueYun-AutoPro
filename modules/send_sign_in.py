@@ -68,7 +68,16 @@ def send_sign_in(user_info, timeout):
             signType = "START" if is_start else "END"
         # 检查是否已经打过卡，避免重复打卡
         force_checkin = os.environ.get("FORCE_CHECKIN", "").strip().lower() in ["1", "true", "yes"]
-        if check_sign(token, signType, userId=userId, sign_info=sign_info) and not RepeatCheckIn and not force_checkin:
+        try:
+            already_checked_in = check_sign(token, signType, userId=userId, sign_info=sign_info)
+        except Exception as e:
+            # 查不到记录 ≠ 没打过卡。查重异常时保守跳过，绝不冒险提交。
+            print(f"{user_info_prefix}[DUPLICATE_GUARD] 查重失败，已取消本次提交：{e}")
+            global_sign_results.append(
+                f"{user_info_prefix}查重失败，已取消本次{sign_type_mapping[signType]}打卡（避免重复提交）。"
+            )
+            return
+        if already_checked_in and not RepeatCheckIn:
             msg_skipped = f"{user_info_prefix}今日已打过{sign_type_mapping[signType]}卡，无需重复打卡（任务正常跳过）。"
             dprint(f"{user_info_prefix}")
             print(f"已打过{sign_type_mapping[signType]}卡, 任务跳过。\n")
