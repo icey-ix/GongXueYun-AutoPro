@@ -37,13 +37,23 @@ def check_sign(check_sign_token, sign_type, userId=None, sign_info=None):
         response = requests.post(check_sign_url, json=data, headers=headers, verify=False, timeout=10)
         response_data = response.json()
     except Exception as e:
-        dprint(f"查询打卡记录网络异常: {e}")
-        return False
+        # 查重失败时不能默认“没打过卡”，否则可能重复提交；直接抛错，让上层跳过本次打卡。
+        raise RuntimeError(f"查询今日打卡记录失败，已取消本次提交: {e}") from e
 
     # 检查是否有过当天的同类型打卡记录
-    if not isinstance(response_data, dict) or 'data' not in response_data or not response_data['data']:
+    if not isinstance(response_data, dict):
+        raise RuntimeError("查询今日打卡记录返回格式异常，已取消本次提交")
+    code = response_data.get("code")
+    if code is not None and str(code) not in ("200", "0"):
+        raise RuntimeError(
+            f"查询今日打卡记录失败（{response_data.get('msg') or code}），已取消本次提交"
+        )
+    records = response_data.get("data")
+    if not records:
         return False
-    for record in response_data["data"]:
+    if not isinstance(records, list):
+        raise RuntimeError("查询今日打卡记录返回格式异常，已取消本次提交")
+    for record in records:
         rec_time = str(record.get("createTime", ""))
         if record.get("type") == sign_type and (not rec_time or rec_time.startswith(today_prefix)):
             # 当天已打过该类型卡
