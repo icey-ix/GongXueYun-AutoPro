@@ -70,6 +70,7 @@ jobs:
           SMTP_PORT: ${{ secrets.SMTP_PORT }}
           SMTP_PASSWORD: ${{ secrets.SMTP_PASSWORD }}
           SATURDAY_CHECKIN: ${{ secrets.SATURDAY_CHECKIN || 'true' }}
+          DAILY_CHECKIN: ${{ secrets.DAILY_CHECKIN || 'true' }}
           REPORT_START_DATE: ${{ secrets.REPORT_START_DATE }}
           SURVEY_OPTION_INDEX: ${{ secrets.SURVEY_OPTION_INDEX || '0' }}
           PROXY_URL: ${{ secrets.PROXY_URL }}
