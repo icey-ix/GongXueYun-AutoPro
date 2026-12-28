@@ -15,6 +15,11 @@ def check_workday_status(dt=None):
     返回：
         (should_checkin: bool, reason: str)
     """
+    # 设为 true 时每天都打卡：跳过节假日、周日的过滤（调休、周末也不影响）。
+    # 只影响“今天是否执行”的判断，不会关闭同类型打卡的防重复检查。
+    if os.getenv("DAILY_CHECKIN", "").strip().lower() in ("1", "true", "yes", "on"):
+        return True, "已开启每日打卡（DAILY_CHECKIN=true，包含周末和法定节假日）"
+
     if dt is None:
         dt = datetime.now(shanghai_tz)
 
