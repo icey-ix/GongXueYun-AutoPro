@@ -200,10 +200,9 @@ def main():
         except Exception as e:
             print(f"[HOLIDAY_CHECK_WARN] 节假日检测异常: {e}，默认继续执行打卡")
 
-    # 2. 定时触发：在用户设定的打卡窗口内随机选时间。
-    #    手动触发：保留原来的 15~150 秒小延迟。
+    # 2. 定时/API 触发：先按当前北京时间确认仍在窗口内，再随机等待。
     if os.environ.get("GITHUB_ACTIONS") and not force_checkin and args.mode != "report":
-        if os.environ.get("GITHUB_EVENT_NAME") == "schedule":
+        if os.environ.get("GITHUB_EVENT_NAME") in ("schedule", "workflow_dispatch"):
             if not wait_for_scheduled_window():
                 return
         else:
