@@ -1,0 +1,36 @@
+name: Timer probe
+
+on:
+  workflow_dispatch:
+    inputs:
+      scheduled_utc:
+        description: Cloudflare cron scheduled time (UTC)
+        required: false
+        type: string
+      fired_utc:
+        description: Cloudflare scheduled handler actual time (UTC)
+        required: false
+        type: string
+      delay_ms:
+        description: Cloudflare delay in milliseconds
+        required: false
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Report timing data only (no sign-in)
+        env:
+          SCHEDULED_UTC: ${{ inputs.scheduled_utc }}
+          FIRED_UTC: ${{ inputs.fired_utc }}
+          DELAY_MS: ${{ inputs.delay_ms }}
+        run: |
+          echo "scheduled_utc=$SCHEDULED_UTC"
+          echo "fired_utc=$FIRED_UTC"
+          echo "cloudflare_delay_ms=$DELAY_MS"
+          echo "runner_now_utc=$(date -u +%Y-%m-%dT%H:%M:%SZ)"
