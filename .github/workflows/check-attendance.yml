@@ -1,0 +1,60 @@
+name: Check attendance record
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install dependencies
+        run: python -m pip install -q -r requirements.txt
+      - name: Read today's attendance records (read-only)
+        env:
+          PHONE: ${{ secrets.PHONE }}
+          PASSWORD: ${{ secrets.PASSWORD }}
+          PROVINCE: ${{ secrets.PROVINCE }}
+          CITY: ${{ secrets.CITY }}
+          AREA: ${{ secrets.AREA }}
+          ADDRESS: ${{ secrets.ADDRESS }}
+          LONGITUDE: ${{ secrets.LONGITUDE }}
+          LATITUDE: ${{ secrets.LATITUDE }}
+          DESCRIPTION: ${{ secrets.DESCRIPTION }}
+        run: |
+          python - <<'PY'
+          import compat_adapter
+          compat_adapter.ensure_user_env()
+          from modules.load_config import load_config
+          from modules.get_login_token import get_token
+          from modules.crypto_aes import create_sign
+          from modules.check_sign_in import check_sign
+
+          users = load_config()
+          if isinstance(users, dict):
+              users = [users] if users else []
+          if not isinstance(users, list):
+              users = []
+          print(f"[RECORD_CHECK] users={len(users)}")
+          for index, user in enumerate(users, 1):
+              info = get_token(user)
+              if not isinstance(info, dict) or not info.get("token") or not info.get("userId"):
+                  print(f"[RECORD_CHECK] user{index} login_failed")
+                  continue
+              uid = info["userId"]
+              for sign_type in ("START", "END"):
+                  try:
+                      done = check_sign(info["token"], sign_type, userId=uid, sign_info=create_sign(str(uid) + "student"))
+                      print(f"[RECORD_CHECK] user{index} {sign_type} already_checked_in={done}")
+                  except Exception as exc:
+                      print(f"[RECORD_CHECK] user{index} {sign_type} error={exc}")
+          PY
