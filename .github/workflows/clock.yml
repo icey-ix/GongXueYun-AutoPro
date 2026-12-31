@@ -15,17 +15,9 @@ on:
         description: "仅调试用：跳过窗口/节假日等待，但仍会查重；正常请保持 false"
         required: false
         default: "false"
-  schedule:
-    # 北京时间：上午 08:10-08:50 内随机，下午 18:00-18:20 内随机（UTC = 北京时间 - 8 小时）
-    # 提前触发后由脚本等待到窗口内随机时刻；同类型已打卡会自动跳过
-    # 主触发：07:50 / 17:45；备用触发：08:30 / 18:05
-    - cron: "50 23 * * *"
-    - cron: "30 0 * * *"
-    - cron: "45 9 * * *"
-    - cron: "5 10 * * *"
-
+  # 定时器由 Cloudflare Worker gongxueyun-cron-dispatch 的 Cron 负责，通过 workflow_dispatch 触发。
 concurrency:
-  # 所有本工作流运行共用一个组并串行，主触发/备用触发/手动触发不会同时提交
+  # Cloudflare 的 workflow_dispatch 触发共用同一组并串行，防止重复提交
   group: gxy-clock
   cancel-in-progress: false
 
