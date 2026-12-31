@@ -1,0 +1,72 @@
+name: Inspect report rules and daily history
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.10"
+      - name: Install dependencies
+        run: python -m pip install -q -r requirements.txt
+      - name: Query report rules and daily history (read-only)
+        env:
+          PHONE: ${{ secrets.PHONE }}
+          PASSWORD: ${{ secrets.PASSWORD }}
+          PROVINCE: ${{ secrets.PROVINCE }}
+          CITY: ${{ secrets.CITY }}
+          AREA: ${{ secrets.AREA }}
+          ADDRESS: ${{ secrets.ADDRESS }}
+          LONGITUDE: ${{ secrets.LONGITUDE }}
+          LATITUDE: ${{ secrets.LATITUDE }}
+          DESCRIPTION: ${{ secrets.DESCRIPTION }}
+        run: |
+          python - <<'PY'
+          import json, time
+          import requests, urllib3
+          urllib3.disable_warnings()
+          import compat_adapter
+          compat_adapter.ensure_user_env()
+          from modules.load_config import load_config
+          from modules.get_login_token import get_token
+          from modules.crypto_aes import create_sign, aes_encrypt
+          from modules.get_plan_id import get_plan_id
+          from modules.report_manager import _build_headers, get_submitted_history, get_report_form_fields, FORM_TYPE_MAP
+
+          users = load_config()
+          if isinstance(users, dict):
+              users = [users] if users else []
+          for u in users:
+              info = get_token(u)
+              if not isinstance(info, dict) or not info.get('token') or not info.get('userId'):
+                  print('[REPORT_PROBE] login_failed')
+                  continue
+              token = info['token']
+              uid = info['userId']
+              print('[REPORT_PROBE] login_ok')
+              sign = create_sign(str(uid), 'student')
+              plan_id = get_plan_id(u, token, sign)
+              print('[REPORT_PROBE] plan_id', plan_id)
+              url = 'https://api.moguding.net:9000/practice/paper/v1/subRuleStuSubNum'
+              payload = {'planId': plan_id, 't': aes_encrypt(str(int(time.time() * 1000)))}
+              r = requests.post(url, json=payload, headers=_build_headers(token, uid, sign), verify=False, timeout=10)
+              print('[REPORT_PROBE] rule_http', r.status_code, r.text[:4000])
+              hist = get_submitted_history(token, uid, plan_id, 'day')
+              print('[REPORT_PROBE] day_history_count', len(hist))
+              for it in hist[:60]:
+                  print('[REPORT_PROBE] day_item', json.dumps({k:it.get(k) for k in ('reportId','title','startTime','endTime','createTime','state','reportType','yearmonth','weeks')}, ensure_ascii=False))
+              ff = get_report_form_fields(token, uid, FORM_TYPE_MAP['day'])
+              print('[REPORT_PROBE] day_form_count', len(ff))
+              for f in ff[:20]:
+                  print('[REPORT_PROBE] day_field', json.dumps({k:f.get(k) for k in ('id','fieldName','fieldType','value','optionJson','formFieldOptions','optionEntity')}, ensure_ascii=False)[:1200])
+          PY
