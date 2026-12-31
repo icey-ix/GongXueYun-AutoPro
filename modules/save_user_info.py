@@ -3,7 +3,7 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 from modules.map_headers import header_user_agent
 from modules.crypto_aes import aes_encrypt, create_sign
 
-# 全局收集 304 安全验证详情
+# 全局收集 304/302 安全验证详情
 latest_auth_info = {}
 
 def get_saved_out_reg(user=None):
@@ -218,7 +218,7 @@ def save_user_info(
     res_text = res.text
     print(f"[CLOCK_API_FIRST] status={res.status_code} body={res.text}", flush=True)
 
-    if "304" in res.text or "验证已过期" in res.text or "人脸核验失败" in res.text:
+    if "304" in res.text or "302" in res.text or "请进行安全验证" in res.text or "验证已过期" in res.text or "人脸核验失败" in res.text:
         h2 = headers.copy()
         h2["client_id"] = "428a8310cd442757ae699df5d89vmgh"
         alipay_url = url.replace("/attendence/clock/v6/save", "/usercenter/alipay/v1/createAxdjk")
